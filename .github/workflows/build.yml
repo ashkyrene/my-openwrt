@@ -1,4 +1,4 @@
-name: Build Minimal ImmortalWrt (Full PassWall2 + Argon)
+name: Build Minimal ImmortalWrt (PassWall2 + Sing-Box + Argon)
 
 on:
   workflow_dispatch:
@@ -10,7 +10,8 @@ jobs:
     steps:
       - name: 清理磁盘空间
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af || true
           df -h
 
       - name: 安装编译依赖
@@ -36,7 +37,6 @@ jobs:
           echo 'src-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git;main' >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          # 优先使用 PassWall 官方源中的依赖包，避免版本冲突
           ./scripts/feeds install -a -f -p passwall_packages
           ./scripts/feeds install -a -f -p passwall2
 
@@ -91,7 +91,7 @@ jobs:
           EOF
           chmod +x files/etc/uci-defaults/99-zz-custom
 
-      - name: 生成配置 (x86/64 UEFI + 完整 PassWall2 + Argon)
+      - name: 生成配置 (x86/64 UEFI + PassWall2 + Sing-Box + Argon)
         working-directory: immortalwrt
         run: |
           cat << 'EOF' > .config
@@ -121,19 +121,23 @@ jobs:
           # CONFIG_PACKAGE_dnsmasq is not set
           CONFIG_PACKAGE_dnsmasq-full=y
 
-          # 完整安装 PassWall2（保留其全部默认组件）并确保包含 Sing-Box
+          # 安装 PassWall2 及 Sing-Box（关闭会触发编译庞大 Rust 环境的组件）
           CONFIG_PACKAGE_luci-app-passwall2=y
           CONFIG_PACKAGE_luci-i18n-passwall2-zh-cn=y
           CONFIG_PACKAGE_sing-box=y
           EOF
 
-          # 展开默认依赖，并确保开启 PassWall2 的 Sing-Box 选项（不删减任何默认子项）
+          # 展开默认依赖，确保开启 Sing-Box，彻底关闭 Rust/TUIC 相关组件
           make defconfig
           sed -i -E 's/^# (CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_.*Sing.*Box.*) is not set/\1=y/i' .config
+          sed -i -E 's/^(CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_.*Rust.*)=y/# \1 is not set/i' .config
+          sed -i -E 's/^(CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_.*TUIC.*)=y/# \1 is not set/i' .config
+          sed -i -E 's/^(CONFIG_PACKAGE_shadowsocks-rust.*)=y/# \1 is not set/i' .config
+          sed -i -E 's/^(CONFIG_PACKAGE_tuic-client.*)=y/# \1 is not set/i' .config
           make defconfig
 
           echo "=== 最终组件核对 ==="
-          grep -E "passwall2|sing-box|xray|argon|r8169|pppoe" .config || true
+          grep -iE "passwall2|sing-box|rust|argon|r8169|pppoe" .config || true
 
       - name: 下载源码包并开始编译
         working-directory: immortalwrt
