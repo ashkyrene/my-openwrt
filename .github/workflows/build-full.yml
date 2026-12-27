@@ -52,7 +52,7 @@ jobs:
             grep "download-ci-llvm" feeds/packages/lang/rust/Makefile || true
           fi
 
-      - name: 写入默认 IP、网口映射、性能调度与 Argon 主题配置
+      - name: 写入默认网络、防火墙、DNS、性能调度与 Argon 主题配置
         working-directory: immortalwrt
         run: |
           sed -i 's/192.168.1.1/192.168.10.1/g' package/base-files/files/bin/config_generate
@@ -67,7 +67,7 @@ jobs:
           exit 0
           EOF
 
-          # 写入首次开机默认 UCI 配置
+          # 写入首次开机默认 UCI 配置（不含 PassWall2 业务配置）
           mkdir -p files/etc/uci-defaults
           cat << 'EOF' > files/etc/uci-defaults/99-zz-custom
           #!/bin/sh
@@ -76,8 +76,9 @@ jobs:
           uci set luci.main.mediaurlbase='/luci-static/argon'
           uci commit luci
 
-          # 2. 开启数据包导向
+          # 2. 开启数据包导向，清理默认 IPv6 ULA 前缀
           uci set network.globals.packet_steering='1'
+          uci -q delete network.globals.ula_prefix
 
           # 3. 绑定 eth0、eth2、eth3 到 LAN 网桥 (br-lan)
           BR_LAN=$(uci show network | grep "\.name='br-lan'" | cut -d'.' -f1,2 | head -n 1)
@@ -88,13 +89,13 @@ jobs:
             uci add_list "${BR_LAN}.ports=eth3"
           fi
 
-          # 4. LAN 设置
+          # 4. LAN 设置（纯 IPv4）
           uci set network.lan.ipaddr='192.168.10.1'
           uci set network.lan.netmask='255.255.255.0'
           uci set network.lan.delegate='0'
           uci -q delete network.lan.ip6assign
 
-          # 5. WAN 设置 (eth1 PPPoE，刷完开机后进网页填账号密码即可)
+          # 5. WAN 设置 (eth1 PPPoE，刷完开机后进网页填宽带账号密码即可)
           uci set network.wan=interface
           uci set network.wan.device='eth1'
           uci set network.wan.proto='pppoe'
@@ -110,15 +111,19 @@ jobs:
           uci -q delete network.wan6
           uci commit network
 
-          # 7. 防火墙：关闭流量卸载（避免与 PassWall2 冲突），保留 FullCone NAT
+          # 7. 防火墙：关闭流量卸载（避免与 PassWall2 冲突），保留 IPv4 FullCone NAT
           uci set firewall.@defaults[0].flow_offloading='0'
           uci set firewall.@defaults[0].flow_offloading_hw='0'
           uci set firewall.@defaults[0].fullcone='1'
+          uci set firewall.@defaults[0].fullcone6='0'
           uci commit firewall
 
-          # 8. DNS：过滤 IPv6 AAAA 记录，将最小缓存 TTL 改为 60
+          # 8. DNS 与 DHCP：过滤 IPv6 AAAA、最小缓存 TTL 设 60、彻底关闭 LAN IPv6 广播
           uci set dhcp.@dnsmasq[0].filter_aaaa='1'
           uci set dhcp.@dnsmasq[0].min_cache_ttl='60'
+          uci set dhcp.lan.ra='disabled'
+          uci set dhcp.lan.dhcpv6='disabled'
+          uci set dhcp.lan.ndp='disabled'
           uci commit dhcp
 
           exit 0
