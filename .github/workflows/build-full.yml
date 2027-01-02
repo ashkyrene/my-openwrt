@@ -41,7 +41,7 @@ jobs:
 
       - name: Free disk space on runner
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android /usr/hostedtoolcache/CodeQL
           sudo docker image prune --all --force || true
           sudo apt-get clean
           df -h
@@ -135,12 +135,17 @@ jobs:
         run: |
           mkdir -p files/etc/uci-defaults files/etc/sysctl.d
 
-          # 1) CPU 全时高性能模式
+          # 1) CPU 全时高性能模式 + 关闭网口 TSO/GSO/GRO（解决 i225/i226 转发 PPPoE 上行丢包掉速）
           cat << 'EOF' > files/etc/rc.local
           #!/bin/sh
           # Lock all CPU cores to performance governor for low-latency 4K & proxy throughput
           for gov in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
               [ -w "$gov" ] && echo performance > "$gov"
+          done
+
+          # Disable NIC TSO/GSO/GRO offload to prevent i225/i226 PPPoE upload stalls
+          for dev in /sys/class/net/eth*; do
+              [ -e "$dev" ] && ethtool -K "${dev##*/}" tso off gso off gro off 2>/dev/null
           done
           exit 0
           EOF
@@ -263,5 +268,5 @@ jobs:
             - **LAN IP**: `${{ env.LAN_IP }}`
             - **WAN DNS**: `${{ env.WAN_DNS }}`
             - **Rootfs Size**: `${{ env.ROOTFS_PARTSIZE }} MB`
-            - **Included**: PassWall2 (Sing-Box, no HAProxy), `dnsmasq-full` (`cachesize=0`, `filter_aaaa=1`), Pure IPv4, CPU `performance` mode, 2.5G NIC drivers (`igc` / `r8125`).
+            - **Included**: PassWall2 (Sing-Box, no HAProxy), `dnsmasq-full` (`cachesize=0`, `filter_aaaa=1`), Pure IPv4, CPU `performance` mode, 2.5G NIC drivers (`igc` / `r8125`), NIC `TSO/GSO/GRO` disabled for PPPoE upload stability.
           files: output/*
