@@ -66,7 +66,7 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a -f
 
-      - name: Generate .config (J4125 x86_64 + PassWall2 Sing-Box)
+      - name: Generate .config (J4125 x86_64 + PassWall2 Sing-Box + Argon)
         working-directory: openwrt
         run: |
           cat << EOF > .config
@@ -99,10 +99,13 @@ jobs:
           CONFIG_PACKAGE_ethtool=y
           CONFIG_PACKAGE_autocore=y
 
-          # Base LuCI & Tools
+          # Base LuCI, Argon Theme & Tools
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
           CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y
+          CONFIG_PACKAGE_luci-theme-argon=y
+          CONFIG_PACKAGE_luci-app-argon-config=y
+          CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y
           CONFIG_PACKAGE_curl=y
           CONFIG_PACKAGE_ca-bundle=y
           CONFIG_PACKAGE_htop=y
@@ -162,11 +165,12 @@ jobs:
           cat << 'EOF' > files/etc/uci-defaults/99-zz-custom
           #!/bin/sh
 
-          # 1. 系统基础与中文界面
+          # 1. 系统基础、中文界面与 Argon 默认主题
           uci set system.@system[0].hostname='ImmortalWrt'
           uci set system.@system[0].zonename='Asia/Shanghai'
           uci set system.@system[0].timezone='CST-8'
           uci set luci.main.lang='zh_cn'
+          uci set luci.main.mediaurlbase='/luci-static/argon'
           uci commit system
           uci commit luci
 
@@ -268,5 +272,5 @@ jobs:
             - **LAN IP**: `${{ env.LAN_IP }}`
             - **WAN DNS**: `${{ env.WAN_DNS }}`
             - **Rootfs Size**: `${{ env.ROOTFS_PARTSIZE }} MB`
-            - **Included**: PassWall2 (Sing-Box, no HAProxy), `dnsmasq-full` (`cachesize=0`, `filter_aaaa=1`), Pure IPv4, CPU `performance` mode, 2.5G NIC drivers (`igc` / `r8125`), NIC `TSO/GSO/GRO` disabled for PPPoE upload stability.
+            - **Included**: Argon theme (default), PassWall2 (Sing-Box, no HAProxy), `dnsmasq-full` (`cachesize=0`, `filter_aaaa=1`), Pure IPv4, CPU `performance` mode, 2.5G NIC drivers (`igc` / `r8125`), NIC `TSO/GSO/GRO` disabled for PPPoE upload stability.
           files: output/*
