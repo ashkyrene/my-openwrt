@@ -14,7 +14,7 @@ on:
       rootfs_size:
         description: 'Rootfs 分区大小 (MB)'
         required: true
-        default: '512'
+        default: '2048'
       upload_release:
         description: '编译完成后同步发布到 GitHub Releases'
         type: boolean
@@ -28,7 +28,7 @@ env:
   REPO_BRANCH: openwrt-25.12
   LAN_IP: ${{ github.event.inputs.lan_ip || '192.168.10.1' }}
   WAN_DNS: ${{ github.event.inputs.wan_dns || '202.102.152.3' }}
-  ROOTFS_PARTSIZE: ${{ github.event.inputs.rootfs_size || '512' }}
+  ROOTFS_PARTSIZE: ${{ github.event.inputs.rootfs_size || '2048' }}
   TZ: Asia/Shanghai
 
 jobs:
